@@ -91,6 +91,27 @@ Multi-step phase (compose stack + browser E2E), acquire/release:
 `actions/attach-builder@v1` attaches a job to the shared BuildKit daemon when
 you need custom build steps instead of `build-image.yml`.
 
+**Log in to the image registry**, whichever one the organisation uses:
+
+```yaml
+    permissions:
+      contents: read
+      packages: write   # ghcr.io
+      id-token: write   # any other registry
+    steps:
+      - id: registry
+        uses: henderson-tech/devulinka-buildkit/actions/image-login@v2
+        with:
+          registry: ${{ vars.IMAGE_REGISTRY }}
+```
+
+On ghcr.io it uses the job's token. On any other registry it trades GitHub's
+OIDC token for a login that lasts one job and holds only what the run's
+repository, branch and event may do, so no password is stored and the switch is
+one variable. There it also outputs `cache`, the prefix this run may write its
+build cache under, and `cache-trusted`, the one every run may read. A pull
+request's `cache` is its own.
+
 ## The admission queue
 
 Slot classes live in **`classes.conf`** at the repo root — one line per class,
@@ -239,9 +260,11 @@ the forced-command dispatcher framework in the private infra repos.
 | `actions/build-lock/` | run one command holding a slot |
 | `actions/build-lock-acquire/`, `actions/build-lock-release/` | hold a slot across steps (background holder, 6 h failsafe) |
 | `actions/attach-builder/` | attach the job to the shared BuildKit daemon |
+| `actions/image-login/` | log a job in to whichever image registry the caller names |
 | `actions/deploy-step/` | single deploy verb through the gateway (à la carte v2) |
 | `scripts/bk-lock.sh`, `scripts/test-bk-lock.sh` | the semaphore itself — everything above is a wrapper — and its pressure-gate test |
 | `scripts/deployctl.sh`, `scripts/test-deployctl.sh` | the deploy-gateway client and its test suite |
+| `scripts/image-login.sh`, `scripts/test-image-login.sh` | the image-login step and its test suite |
 | `classes.conf` | slot capacity, the single source of truth |
 | `blueprint/new-project.sh` | onboarding generator (below) |
 

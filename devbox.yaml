@@ -8,3 +8,4 @@ checkouts:
     sync_ignores: [".env", ".env.*", ".worktrees", "*.pem", "*.key"]
 scripts:
   test-deployctl: {cmd: ["bash scripts/test-deployctl.sh"]}
+  test-image-login: {cmd: ["bash scripts/test-image-login.sh"]}

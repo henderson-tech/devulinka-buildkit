@@ -17,9 +17,10 @@ fi
 [[ -n ${ACTIONS_ID_TOKEN_REQUEST_URL:-} && -n ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-} ]] ||
   die "$BK_REGISTRY needs GitHub's OIDC token: give this job 'permissions: id-token: write'"
 
-url="https://$BK_REGISTRY"
+url="https://$BK_REGISTRY" sep='?'
+[[ $ACTIONS_ID_TOKEN_REQUEST_URL != *\?* ]] || sep='&'
 jwt=$(curl -fsS --retry 4 --retry-all-errors --max-time 20 \
-  -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$(jq -rn --arg u "$url" '$u | @uri')" \
+  -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL${sep}audience=$(jq -rn --arg u "$url" '$u | @uri')" \
   <<<"Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" | jq -er .value) ||
   die 'GitHub gave this job no OIDC token'
 echo "::add-mask::$jwt"

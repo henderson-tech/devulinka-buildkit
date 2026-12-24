@@ -46,6 +46,9 @@ grep -q 'audience=https%3A%2F%2Freg.test%3A5000' "$T/calls" || fail 'the audienc
 grep -q '::add-mask::pass-word' "$T/out" && grep -q '::add-mask::the-jwt' "$T/out" || fail 'both secrets are masked'
 grep -qE 'req-token|the-jwt|pass-word' "$T/calls" && fail 'a secret on a command line'
 
+run BK_REGISTRY=reg.test:5000 ACTIONS_ID_TOKEN_REQUEST_URL='https://gh.test/t' ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-token FAKE_CODE=200 FAKE_BODY="$good"
+grep -q 'https://gh.test/t?audience=' "$T/calls" || fail 'a request URL without a query'
+
 run BK_REGISTRY=reg.test:5000
 [[ $rc == 1 ]] && grep -q 'id-token: write' "$T/out" || fail 'the missing permission is named'
 run BK_REGISTRY=reg.test:5000 "${oidc[@]}" FAKE_NO_JWT=1

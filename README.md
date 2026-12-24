@@ -42,6 +42,8 @@ fully-qualified image ref, which is computed (and populated) even with
 Registry login defaults to `github.actor` + `github.token`; pass the optional
 `registry-username` / `registry-password` secrets when the target GHCR package
 does not grant the calling repo's token write access.
+The registry is the one `image` names; for any other than ghcr.io the calling job
+grants `id-token: write`.
 
 **Bun test lane:**
 

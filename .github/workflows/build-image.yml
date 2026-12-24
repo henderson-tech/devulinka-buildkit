@@ -11,6 +11,11 @@ name: bk / build-image
 #         dockerfile: docker/Dockerfile
 #         priority: true
 #
+# It logs in to the registry that `image` names. The job takes its permissions
+# from the caller: `packages: write` for ghcr.io, `id-token: write` for any
+# other registry (actions/image-login). Asking for either here would stop every
+# caller that does not grant it.
+#
 # The job MUST land on a Devulinka runner (DooD + /var/lock bind-mount).
 # Caching comes from the persistent shared builder state on /mnt/data —
 # no cache-from/cache-to needed. Concurrency is capped host-wide by the
@@ -67,11 +72,11 @@ on:
     secrets:
       registry-username:
         description: >
-          Registry login username. Optional — defaults to github.actor.
+          ghcr.io login username. Optional — defaults to github.actor.
         required: false
       registry-password:
         description: >
-          Registry login password/PAT. Optional — defaults to github.token.
+          ghcr.io login password/PAT. Optional — defaults to github.token.
           Needed when the target GHCR package does not grant the repo's
           Actions token write access (e.g. it was first published with a PAT).
         required: false
@@ -84,9 +89,6 @@ jobs:
   build:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 75
-    permissions:
-      contents: read
-      packages: write
     outputs:
       image-ref: ${{ steps.refs.outputs.first }}
     steps:
@@ -94,11 +96,17 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - uses: docker/login-action@v3
+      - name: Read the registry off the image name
+        id: registry
+        env:
+          BK_IMAGE: ${{ inputs.image }}
+        run: echo "host=${BK_IMAGE%%/*}" >> "$GITHUB_OUTPUT"
+
+      - uses: henderson-tech/devulinka-buildkit/actions/image-login@abb458e9bfac10732e97541279f309ecc6f93537 # main
         with:
-          registry: ghcr.io
+          registry: ${{ steps.registry.outputs.host }}
           username: ${{ secrets.registry-username || github.actor }}
-          password: ${{ secrets.registry-password || github.token }}
+          token: ${{ secrets.registry-password || github.token }}
 
       - name: Attach shared builder
         uses: henderson-tech/devulinka-buildkit/actions/attach-builder@v1

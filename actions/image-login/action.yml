@@ -1,0 +1,39 @@
+name: bk-image-login
+description: >
+  Log this job in to the image registry `registry` names. On ghcr.io with the
+  job's own token, as docker/login-action does. On any other registry with
+  GitHub's OIDC token, exchanged for a login that lasts as long as a job can
+  and holds only what this repository, branch and event may do. No stored
+  password either way, so a workflow moves between registries by changing one
+  variable. Outside ghcr.io the job needs `permissions: id-token: write`.
+inputs:
+  registry:
+    description: Registry host, with its port if it has one.
+    required: true
+  username:
+    description: ghcr.io only. Whose token `token` is.
+    default: ${{ github.actor }}
+  token:
+    description: ghcr.io only. A token that may read or write the packages.
+    default: ${{ github.token }}
+outputs:
+  cache:
+    description: >
+      Prefix for the build cache refs this run may write, ending in a slash
+      (`<registry>/cache/<owner>/<repo>/…/`). Empty on ghcr.io.
+    value: ${{ steps.login.outputs.cache }}
+  cache-trusted:
+    description: >
+      Prefix of the cache that only trusted runs write and every run of this
+      repository may read. Empty on ghcr.io.
+    value: ${{ steps.login.outputs.cache-trusted }}
+runs:
+  using: composite
+  steps:
+    - id: login
+      shell: bash
+      env:
+        BK_REGISTRY: ${{ inputs.registry }}
+        BK_USER: ${{ inputs.username }}
+        BK_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/image-login.sh"

@@ -31,3 +31,5 @@ jobs:
         run: bash scripts/test-deployctl.sh
       - name: Run bk-lock suite
         run: bash scripts/test-bk-lock.sh
+      - name: Run image-login suite
+        run: bash scripts/test-image-login.sh

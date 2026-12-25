@@ -102,7 +102,7 @@ you need custom build steps instead of `build-image.yml`.
       id-token: write   # any other registry
     steps:
       - id: registry
-        uses: henderson-tech/devulinka-buildkit/actions/image-login@v2
+        uses: henderson-tech/devulinka-buildkit/actions/image-login@v1
         with:
           registry: ${{ vars.IMAGE_REGISTRY }}
 ```
@@ -160,7 +160,7 @@ their warm workdirs, so a workflow can target its lane label for cache affinity
 or a size label alone. Sizes bound one container; slot classes bound the host.
 
 Tier definitions live in the private infra repo
-(`devulinka-infra/apps/gh-runner/docker-compose.yml`).
+(`devulinka-infra/etc/ci-lanes/manifest.json`).
 
 ## Deploying (v2)
 
@@ -274,7 +274,8 @@ the forced-command dispatcher framework in the private infra repos.
 
 There is no build and no dependency install here — the repo is YAML plus a
 handful of Bash scripts (`scripts/bk-lock.sh` with `scripts/test-bk-lock.sh`,
-`scripts/deployctl.sh` with `scripts/test-deployctl.sh`, `blueprint/new-project.sh`).
+`scripts/deployctl.sh` with `scripts/test-deployctl.sh`, `scripts/image-login.sh`
+with `scripts/test-image-login.sh`, `blueprint/new-project.sh`).
 Everything else is validated by the consumers that call it, so keep changes
 small and watch the first consuming run.
 
@@ -296,15 +297,17 @@ change capacity.
 blueprint/new-project.sh <owner>/<repo> <shortname> [--go] [--priority]
 ```
 
-Prints three blocks to stdout: the runner service for the private infra repo's
-`gh-runner` compose (GitHub App auth, no PAT), a starter `ci.yml` wired to this
-kit, and the manual steps that remain (install the runner GitHub App on the
-repo, deploy the runner stack). Review the generated `ci.yml` before committing
+Prints three blocks to stdout: the lane entry for the private infra repo's
+`etc/ci-lanes/manifest.json`, a starter `ci.yml` wired to this kit, and the
+manual steps that remain (install the runner GitHub App on the repo, deploy the
+runner fleet). Review the generated `ci.yml` before committing
 it — in particular, decide deliberately whether its `pull_request` lanes should
 run on the shared self-hosted box for a public repo.
 
-**Versioning:** consumers pin `@v1`, a moving major tag. Breaking changes bump
-to `@v2`; everything else moves `v1`.
+**Versioning:** two parallel moving major tags, not a ladder. `@v1` (builds,
+tests, the build lock, image-login) follows `main`. `@v2` (the deploy lane:
+`deploy.yml`, `deploy-step`) follows the `release/v2` branch and sits behind
+`v1`; moving from `v1` to `v2` is a downgrade, so pin each lane's own tag.
 
 ## Repository etiquette
 

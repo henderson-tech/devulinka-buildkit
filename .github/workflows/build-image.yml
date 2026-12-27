@@ -17,8 +17,9 @@ name: bk / build-image
 # caller that does not grant it.
 #
 # The job MUST land on a Devulinka runner (DooD + /var/lock bind-mount).
-# Caching comes from the persistent shared builder state on /mnt/data —
-# no cache-from/cache-to needed. Concurrency is capped host-wide by the
+# Caching comes from the persistent shared builder state on /mnt/data. A runner
+# made for one job has none: there `cache` keeps the layers in the registry.
+# Concurrency is capped host-wide by the
 # bk-build-lock build slots (capacity defined only in classes.conf).
 
 on:
@@ -65,6 +66,19 @@ on:
       lock-timeout:
         type: number
         default: 2700
+      environment:
+        description: >
+          GitHub environment of the build job. A caller cannot set one on a job
+          that calls a reusable workflow, and a registry may accept a release
+          image only from the job that names it. Empty = none.
+        type: string
+        default: ''
+      cache:
+        description: >
+          Name for a layer cache in the image's own registry, for a runner that
+          keeps nothing between jobs. No effect on ghcr.io. Empty = none.
+        type: string
+        default: ''
       size-limit-mb:
         description: Fail if the pushed image's compressed size exceeds this. 0 = off.
         type: number
@@ -88,6 +102,7 @@ on:
 jobs:
   build:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
+    environment: ${{ inputs.environment }}
     timeout-minutes: 75
     outputs:
       image-ref: ${{ steps.refs.outputs.first }}
@@ -102,7 +117,8 @@ jobs:
           BK_IMAGE: ${{ inputs.image }}
         run: echo "host=${BK_IMAGE%%/*}" >> "$GITHUB_OUTPUT"
 
-      - uses: henderson-tech/devulinka-buildkit/actions/image-login@abb458e9bfac10732e97541279f309ecc6f93537 # main
+      - id: login
+        uses: henderson-tech/devulinka-buildkit/actions/image-login@abb458e9bfac10732e97541279f309ecc6f93537 # main
         with:
           registry: ${{ steps.registry.outputs.host }}
           username: ${{ secrets.registry-username || github.actor }}
@@ -133,6 +149,25 @@ jobs:
           printf '%s\n' "${flags[@]}" > /tmp/bk-tag-flags
           echo "first=$first" >> "$GITHUB_OUTPUT"
 
+      # Read the cache only trusted runs write, write this run's own. Both are
+      # empty on ghcr.io, and a cache that cannot be written fails no build.
+      - name: Resolve the layer cache
+        env:
+          BK_CACHE: ${{ inputs.cache }}
+          BK_READ: ${{ steps.login.outputs.cache-trusted }}
+          BK_WRITE: ${{ steps.login.outputs.cache }}
+          BK_PUSH: ${{ inputs.push }}
+        run: |
+          flags=()
+          if [ -n "$BK_CACHE" ] && [ -n "$BK_READ" ]; then
+            flags+=(--cache-from "type=registry,ref=${BK_READ}${BK_CACHE}")
+          fi
+          if [ -n "$BK_CACHE" ] && [ -n "$BK_WRITE" ] && [ "$BK_PUSH" = true ]; then
+            flags+=(--cache-to "type=registry,ref=${BK_WRITE}${BK_CACHE},mode=max,ignore-error=true")
+          fi
+          : > /tmp/bk-cache-flags
+          [ "${#flags[@]}" -eq 0 ] || printf '%s\n' "${flags[@]}" > /tmp/bk-cache-flags
+
       - name: Build & push (queued on host build slots)
         uses: henderson-tech/devulinka-buildkit/actions/build-lock@v1
         with:
@@ -141,6 +176,7 @@ jobs:
           label: ${{ inputs.image }}
           run: |
             mapfile -t tag_flags < /tmp/bk-tag-flags
+            mapfile -t cache_flags < /tmp/bk-cache-flags
             arg_flags=()
             while IFS= read -r a; do
               a="$(echo "$a" | xargs)"; [ -z "$a" ] && continue
@@ -153,6 +189,7 @@ jobs:
               ${{ inputs.push && '--push' || '' }} \
               "${tag_flags[@]}" \
               "${arg_flags[@]}" \
+              "${cache_flags[@]}" \
               "${{ inputs.context }}"
 
       - name: Image size guard

@@ -44,6 +44,10 @@ Registry login defaults to `github.actor` + `github.token`; pass the optional
 does not grant the calling repo's token write access.
 The registry is the one `image` names; for any other than ghcr.io the calling job
 grants `id-token: write`.
+`environment` puts the build job in that GitHub environment, which the calling job
+cannot do itself; a registry that takes a release image only from one named job
+needs it. `cache` names a layer cache in the image's own registry, for a runner
+that keeps nothing between jobs (it does nothing on ghcr.io).
 
 **Bun test lane:**
 
